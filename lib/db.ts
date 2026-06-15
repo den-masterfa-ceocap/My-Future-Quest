@@ -10,6 +10,7 @@ export interface StudentRecord {
     body: string;
     color: string;
     item: string;
+    imageUrl?: string;
   };
   answers: any;
   metrics: any;

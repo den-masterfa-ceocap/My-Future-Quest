@@ -24,7 +24,8 @@ import {
   Star,
   Book,
   Map,
-  Compass
+  Compass,
+  Upload
 } from 'lucide-react';
 
 // --- Types ---
@@ -32,6 +33,7 @@ interface Avatar {
   body: string;
   color: string;
   item: string;
+  imageUrl?: string;
 }
 
 interface Answers {
@@ -131,6 +133,8 @@ export default function Home() {
     if (isAdmin) fetchStudents();
   }, [isAdmin]);
 
+  const [isUploading, setIsUploading] = useState(false);
+
   const fetchStudents = async () => {
     setIsLoadingStudents(true);
     try {
@@ -151,6 +155,42 @@ export default function Home() {
       setIsAdmin(true);
     } else {
       alert('รหัสผ่านครูแนะแนวไม่ถูกต้องจ้ะ');
+    }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    try {
+      // 1. Request presigned URL
+      const preRes = await fetch('/api/upload/presigned', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, contentType: file.type }),
+      });
+      const preData = await preRes.json();
+      
+      if (!preData.success) {
+        throw new Error(preData.error || 'Failed to get upload URL');
+      }
+
+      // 2. Upload file directly to R2
+      await fetch(preData.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type },
+        body: file,
+      });
+
+      // 3. Update avatar state with the public URL
+      setAvatar({ ...avatar, imageUrl: preData.publicUrl });
+      alert('อัปโหลดรูปโปรไฟล์สำเร็จจ้ะ');
+    } catch (error) {
+      console.error('Upload Error:', error);
+      alert('เกิดข้อผิดพลาดในการอัปโหลดรูปภาพจ้ะ');
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -312,12 +352,18 @@ export default function Home() {
                   <motion.div initial={{ x: 20 }} animate={{ x: 0 }} className="space-y-8">
                     <h2 className="text-2xl font-bold flex items-center gap-2"><Palette className="text-indigo-500" /> สร้างตัวตนในโลกดวงดาว</h2>
                     <div className="flex flex-col md:flex-row gap-12 items-center">
-                      <div className="w-48 h-48 rounded-[2rem] flex items-center justify-center text-white text-6xl shadow-inner relative" style={{ backgroundColor: avatar.color }}>
-                         {avatar.body === 'Star' && '★'}
-                         {avatar.body === 'Circle' && '●'}
-                         {avatar.body === 'Triangle' && '▲'}
-                         {avatar.body === 'Diamond' && '◆'}
-                         <div className="absolute -top-4 -right-4 bg-white p-3 rounded-2xl shadow-xl text-indigo-600 text-2xl">
+                      <div className="w-48 h-48 rounded-[2rem] flex items-center justify-center text-white text-6xl shadow-inner relative overflow-hidden" style={{ backgroundColor: avatar.color }}>
+                         {avatar.imageUrl ? (
+                           <img src={avatar.imageUrl} alt="Avatar" className="w-full h-full object-cover" />
+                         ) : (
+                           <>
+                             {avatar.body === 'Star' && '★'}
+                             {avatar.body === 'Circle' && '●'}
+                             {avatar.body === 'Triangle' && '▲'}
+                             {avatar.body === 'Diamond' && '◆'}
+                           </>
+                         )}
+                         <div className="absolute -top-4 -right-4 bg-white p-3 rounded-2xl shadow-xl text-indigo-600 text-2xl z-10">
                            {avatar.item === 'Book' && '📖'}
                            {avatar.item === 'Sword' && '⚔️'}
                            {avatar.item === 'Shield' && '🛡️'}
@@ -327,21 +373,44 @@ export default function Home() {
                       </div>
                       <div className="flex-1 space-y-6 w-full">
                         <div>
-                          <label className="block text-sm font-bold mb-2">สีประจำตัว</label>
-                          <div className="flex gap-3">
-                            {AVATAR_COLORS.map(c => (
-                              <button key={c} onClick={() => setAvatar({...avatar, color: c})} className={`w-10 h-10 rounded-full border-4 ${avatar.color === c ? 'border-indigo-600' : 'border-transparent'}`} style={{ backgroundColor: c }} />
-                            ))}
+                          <label className="block text-sm font-bold mb-2">อัปโหลดรูปภาพ (เลือกรูปภาพของตนเอง)</label>
+                          <div className="flex items-center gap-4">
+                            <label className={`cursor-pointer px-6 py-3 rounded-2xl font-bold flex items-center gap-2 transition-all shadow-md ${isUploading ? 'bg-slate-200 text-slate-500' : 'bg-white border border-indigo-100 text-indigo-600 hover:bg-indigo-50'}`}>
+                              {isUploading ? <RefreshCcw className="w-5 h-5 animate-spin" /> : <Upload className="w-5 h-5" />}
+                              {isUploading ? 'กำลังอัปโหลด...' : 'เลือกรูปภาพ'}
+                              <input type="file" className="hidden" accept="image/*" onChange={handleFileUpload} disabled={isUploading} />
+                            </label>
+                            {avatar.imageUrl && (
+                               <button 
+                                 onClick={() => setAvatar({ ...avatar, imageUrl: undefined })}
+                                 className="text-sm text-red-500 hover:underline"
+                               >
+                                 ลบรูปภาพ
+                               </button>
+                            )}
                           </div>
                         </div>
-                        <div>
-                          <label className="block text-sm font-bold mb-2">รูปร่าง</label>
-                          <div className="flex gap-2">
-                            {AVATAR_BODIES.map(b => (
-                              <button key={b} onClick={() => setAvatar({...avatar, body: b})} className={`px-4 py-2 rounded-xl text-xs font-bold border ${avatar.body === b ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 border-slate-200'}`}>{b}</button>
-                            ))}
-                          </div>
-                        </div>
+
+                        {!avatar.imageUrl && (
+                          <>
+                            <div>
+                              <label className="block text-sm font-bold mb-2">สีประจำตัว (กรณีไม่อัปโหลดรูป)</label>
+                              <div className="flex gap-3">
+                                {AVATAR_COLORS.map(c => (
+                                  <button key={c} onClick={() => setAvatar({...avatar, color: c})} className={`w-10 h-10 rounded-full border-4 ${avatar.color === c ? 'border-indigo-600' : 'border-transparent'}`} style={{ backgroundColor: c }} />
+                                ))}
+                              </div>
+                            </div>
+                            <div>
+                              <label className="block text-sm font-bold mb-2">รูปร่าง</label>
+                              <div className="flex gap-2">
+                                {AVATAR_BODIES.map(b => (
+                                  <button key={b} onClick={() => setAvatar({...avatar, body: b})} className={`px-4 py-2 rounded-xl text-xs font-bold border ${avatar.body === b ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 border-slate-200'}`}>{b}</button>
+                                ))}
+                              </div>
+                            </div>
+                          </>
+                        )}
                         <div>
                           <label className="block text-sm font-bold mb-2">ไอเทมวิเศษ</label>
                           <div className="flex gap-2">
@@ -472,12 +541,18 @@ export default function Home() {
                   {/* Left Column: Profile */}
                   <div className="md:w-1/3 space-y-8">
                     <div className="text-center">
-                      <div className="w-40 h-40 mx-auto rounded-[2.5rem] flex items-center justify-center text-white text-5xl shadow-2xl relative mb-6" style={{ backgroundColor: result.avatar.color }}>
-                         {result.avatar.body === 'Star' && '★'}
-                         {result.avatar.body === 'Circle' && '●'}
-                         {result.avatar.body === 'Triangle' && '▲'}
-                         {result.avatar.body === 'Diamond' && '◆'}
-                         <div className="absolute -top-4 -right-4 bg-white p-3 rounded-2xl shadow-xl text-indigo-600 text-2xl">
+                      <div className="w-40 h-40 mx-auto rounded-[2.5rem] flex items-center justify-center text-white text-5xl shadow-2xl relative mb-6 overflow-hidden" style={{ backgroundColor: result.avatar.color }}>
+                         {result.avatar.imageUrl ? (
+                           <img src={result.avatar.imageUrl} alt="Avatar" className="w-full h-full object-cover" />
+                         ) : (
+                           <>
+                             {result.avatar.body === 'Star' && '★'}
+                             {result.avatar.body === 'Circle' && '●'}
+                             {result.avatar.body === 'Triangle' && '▲'}
+                             {result.avatar.body === 'Diamond' && '◆'}
+                           </>
+                         )}
+                         <div className="absolute -top-4 -right-4 bg-white p-3 rounded-2xl shadow-xl text-indigo-600 text-2xl z-10">
                            {result.avatar.item === 'Book' && '📖'}
                            {result.avatar.item === 'Sword' && '⚔️'}
                            {result.avatar.item === 'Shield' && '🛡️'}
@@ -657,7 +732,13 @@ export default function Home() {
                            {studentsList.map(s => (
                              <tr key={s.id} className="hover:bg-white/50 transition-all">
                                <td className="px-8 py-5 flex items-center gap-3">
-                                  <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white text-xs" style={{ backgroundColor: s.avatar.color }}>★</div>
+                                  <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white text-xs overflow-hidden" style={{ backgroundColor: s.avatar.color }}>
+                                    {s.avatar.imageUrl ? (
+                                      <img src={s.avatar.imageUrl} alt="Avatar" className="w-full h-full object-cover" />
+                                    ) : (
+                                      '★'
+                                    )}
+                                  </div>
                                   <div>
                                     <div className="font-bold">{s.name}</div>
                                     <div className="text-[10px] text-slate-400">{s.school} | ม.{s.grade}</div>

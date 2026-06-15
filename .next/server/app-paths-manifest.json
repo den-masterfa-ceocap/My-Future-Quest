@@ -1,0 +1,11 @@
+{
+  "/_not-found": "app/_not-found.js",
+  "/api/recommendation/route": "app/api/recommendation/route.js",
+  "/api/upload/presigned/route": "app/api/upload/presigned/route.js",
+  "/api/students/reset/route": "app/api/students/reset/route.js",
+  "/api/students/delete/route": "app/api/students/delete/route.js",
+  "/api/students/save/route": "app/api/students/save/route.js",
+  "/api/students/list/route": "app/api/students/list/route.js",
+  "/page": "app/page.js",
+  "/api/students/group-analyze/route": "app/api/students/group-analyze/route.js"
+}
